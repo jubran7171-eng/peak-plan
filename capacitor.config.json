@@ -1,1 +1,11 @@
-
+{
+  "appId": "com.peakplan.app",
+  "appName": "مخطط القمة",
+  "webDir": ".",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
