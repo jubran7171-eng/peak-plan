@@ -2,24 +2,20 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>مخطط القمة - نظام تخطيط وتنفيذ الكهرباء</title>
-
-<!-- PWA: تعريف التطبيق -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>مخطط القمة</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#2563eb">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="مخطط القمة">
 <link rel="apple-touch-icon" href="icon-192.svg">
 <link rel="icon" type="image/svg+xml" href="icon-192.svg">
-
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
 
+<!-- الشريط العلوي -->
 <header class="top-bar">
   <div class="logo">
     <i class="fas fa-bolt"></i>
@@ -27,305 +23,246 @@
     <span class="subtitle">نظام تخطيط وتنفيذ الكهرباء</span>
   </div>
   <div class="toolbar">
-    <button class="btn" id="btnNew"><i class="fas fa-file"></i> جديد</button>
-    <button class="btn" id="btnOpen"><i class="fas fa-folder-open"></i> فتح</button>
-    <button class="btn" id="btnSave"><i class="fas fa-save"></i> حفظ</button>
-    <button class="btn" id="btnPDF"><i class="fas fa-file-pdf"></i> PDF</button>
-    <button class="btn" id="btnBoQ"><i class="fas fa-table"></i> الكميات</button>
-    <button class="btn" id="btnUndo"><i class="fas fa-undo"></i> تراجع</button>
-    <button class="btn theme-toggle" id="btnTheme"><i class="fas fa-moon"></i></button>
+    <button class="btn" id="btnNew">🆕 جديد</button>
+    <button class="btn" id="btnOpen">📂 فتح</button>
+    <button class="btn" id="btnSave">💾 حفظ</button>
+    <button class="btn" id="btnPDF">📤 PDF</button>
+    <button class="btn" id="btnUndo">↩ تراجع</button>
   </div>
 </header>
 
-<aside class="sidebar">
-  <nav class="steps-nav">
-    <button class="step-btn active" data-step="foundation"><i class="fas fa-layer-group"></i> <span>تأسيس</span></button>
-    <button class="step-btn" data-step="conduit"><i class="fas fa-circle-notch"></i> <span>تيوب</span></button>
-    <button class="step-btn" data-step="wires"><i class="fas fa-wave-square"></i> <span>تمديد أسلاك</span></button>
-    <button class="step-btn" data-step="finishing"><i class="fas fa-paint-roller"></i> <span>تبييض</span></button>
-    <button class="step-btn" data-step="boxes"><i class="fas fa-square"></i> <span>العلب</span></button>
-    <button class="step-btn" data-step="breakers"><i class="fas fa-toggle-on"></i> <span>القواطع</span></button>
-    <button class="step-btn" data-step="final"><i class="fas fa-check-circle"></i> <span>نهائي</span></button>
-  </nav>
+<!-- الشريط الجانبي -->
+<aside class="sidebar" id="sidebar">
+  <div class="panel-toggle">
+    <button class="btn" id="btnTogglePanel">طي اللوحة ▼</button>
+  </div>
 
-  <div class="settings-panel">
+  <div class="steps-tabs">
+    <button class="step-tab active" data-step="foundation">تأسيس</button>
+    <button class="step-tab" data-step="conduit">تيوب</button>
+    <button class="step-tab" data-step="wires">تمديد أسلاك</button>
+    <button class="step-tab" data-step="whitening">تبييض</button>
+    <button class="step-tab" data-step="final">نهائي</button>
+  </div>
 
-    <div class="step-content active" id="step-foundation">
-      <h3><i class="fas fa-layer-group"></i> إعدادات التأسيس</h3>
-      <div class="form-group">
+  <div class="step-panels">
+    <div class="step-panel active" id="panel-foundation">
+      <div class="field">
+        <label>اللون</label>
+        <input type="color" id="wallColor" value="#333333">
+      </div>
+      <div class="field">
         <label>قياس النافذة</label>
         <select id="windowSize">
           <option value="100">عادية 1 م</option>
           <option value="50">صغيرة 50 سم</option>
         </select>
       </div>
-      <div class="form-group">
-        <label>الجدران الخارجية</label>
+      <div class="field">
+        <label>🧱 جدران خارجية</label>
         <select id="externalWalls">
           <option value="auto">تلقائياً</option>
-          <option value="manual">يدوياً</option>
         </select>
       </div>
-      <div class="form-group">
-        <label>الجدار من العمود</label>
-        <select id="wallPosition">
+      <div class="field">
+        <label>الجدار من العامود</label>
+        <select id="wallToColumn">
           <option value="center">بالوسط</option>
           <option value="top-left">على الحافة العلوية / اليسرى</option>
           <option value="bottom-right">على الحافة السفلية / اليمنى</option>
         </select>
       </div>
-      <div class="form-group">
-        <button class="btn btn-primary full" id="btnFinishWall"><i class="fas fa-hand"></i> إنهاء الجدار</button>
-      </div>
+      <button class="btn btn-primary full" id="btnFinishWall">✋ إنهاء الجدار</button>
     </div>
 
-    <div class="step-content" id="step-conduit">
-      <h3><i class="fas fa-circle-notch"></i> إعدادات التيوب</h3>
-      <div class="form-group">
-        <label>مقاس التيوب</label>
-        <select id="conduitSize">
-          <option value="16">16 مم</option>
-          <option value="20" selected>20 مم</option>
-          <option value="25">25 مم</option>
-          <option value="32">32 مم</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>عدد الأسلاك داخل التيوب</label>
-        <input type="number" id="wiresInConduit" value="3" min="1" max="12">
-      </div>
-      <div class="form-group">
+    <div class="step-panel" id="panel-conduit">
+      <div class="field">
         <label>سماكة السلك</label>
-        <select id="wireSize">
+        <select id="wireThickness">
           <option value="auto">تلقائي</option>
-          <option value="1.5">1.5 مم²</option>
-          <option value="2.5" selected>2.5 مم²</option>
-          <option value="4">4 مم²</option>
-          <option value="6">6 مم²</option>
-          <option value="10">10 مم²</option>
+          <option value="1.5">1.5</option>
+          <option value="2.5">2.5</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+          <option value="10">10</option>
         </select>
       </div>
-      <div class="form-group">
+      <div class="field">
+        <label><input type="checkbox" id="closeSurface" checked> ✔ إغلاق السطح</label>
+      </div>
+      <div class="field">
         <label>عرض</label>
         <select id="viewMode">
+          <option value="auto">تلقائي</option>
           <option value="both">تيوب وأسلاك</option>
           <option value="conduit">تيوب فقط</option>
           <option value="wires">أسلاك فقط</option>
         </select>
       </div>
-      <div class="calculator-box">
-        <h4><i class="fas fa-calculator"></i> حاسبة نسبة التعبئة</h4>
-        <div class="calc-result"><span>النسبة:</span><strong id="fillRatio">0%</strong></div>
-        <div class="calc-status" id="fillStatus"><i class="fas fa-check-circle"></i> ضمن الحد المسموح</div>
+      <div class="field">
+        <label>تدوير <span id="rotVal">0°</span></label>
+        <input type="range" id="rotation" min="0" max="360" value="0">
       </div>
-      <div class="action-row">
-        <button class="btn"><i class="fas fa-sync-alt"></i> تحديث</button>
-        <button class="btn"><i class="fas fa-rotate"></i> تدوير</button>
-        <button class="btn"><i class="fas fa-sliders-h"></i> ميل</button>
+      <div class="field">
+        <label>ميل <span id="tiltVal">0°</span></label>
+        <input type="range" id="tilt" min="-45" max="45" value="0">
       </div>
+      <button class="btn full" id="btnUpdateConduit">🔄 تحديث</button>
     </div>
 
-    <div class="step-content" id="step-wires">
-      <h3><i class="fas fa-wave-square"></i> إعدادات الأسلاك</h3>
-      <div class="form-group">
+    <div class="step-panel" id="panel-wires">
+      <div class="field">
         <label>سماكة السلك</label>
-        <select id="wireThickness">
+        <select id="wireSize">
           <option value="auto">تلقائي</option>
-          <option value="1.5">1.5 مم²</option>
-          <option value="2.5">2.5 مم²</option>
-          <option value="4">4 مم²</option>
-          <option value="6">6 مم²</option>
-          <option value="10">10 مم²</option>
+          <option value="1.5">1.5</option>
+          <option value="2.5">2.5</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+          <option value="10">10</option>
         </select>
       </div>
-      <div class="form-group">
-        <label>لون السلك</label>
-        <select id="wireColor">
-          <option value="red">أحمر (Phase)</option>
-          <option value="black">أسود (Neutral)</option>
-          <option value="green-yellow">أخضر/أصفر (Earth)</option>
-        </select>
+      <div class="field">
+        <label>اللون</label>
+        <input type="color" id="wireColor" value="#ef4444">
       </div>
-      <div class="form-group">
-        <label>
-          <input type="checkbox" id="closeSurface" checked> إغلاق السطح
-        </label>
-      </div>
+      <button class="btn full" id="btnUpdateWires">🔄 تحديث</button>
     </div>
 
-    <div class="step-content" id="step-finishing">
-      <h3><i class="fas fa-paint-roller"></i> مرحلة التبييض</h3>
-      <div class="form-group">
-        <label>نوع التشطيب</label>
-        <select id="finishType">
+    <div class="step-panel" id="panel-whitening">
+      <div class="field">
+        <label>لون التبييض</label>
+        <input type="color" id="whiteningColor" value="#f5f5f5">
+      </div>
+      <div class="field">
+        <label>النوع</label>
+        <select id="whiteningType">
           <option value="plaster">لياسة</option>
           <option value="paint">دهان</option>
-          <option value="tile">بلاط</option>
         </select>
-      </div>
-      <div class="form-group">
-        <label>لون الطلاء</label>
-        <input type="color" id="paintColor" value="#ffffff">
       </div>
     </div>
 
-    <div class="step-content" id="step-boxes">
-      <h3><i class="fas fa-square"></i> إعداد العلبة</h3>
-      <div class="form-group">
-        <label>الارتفاع عن الأرض (متر)</label>
-        <input type="number" id="boxHeight" value="1.20" step="0.05" min="0" max="3">
-      </div>
-      <div class="preset-buttons">
-        <span>قياسات قياسية:</span>
-        <button class="preset-btn" data-height="1.20">مفاتيح</button>
-        <button class="preset-btn" data-height="0.30">مآخذ عادية</button>
-        <button class="preset-btn" data-height="1.20">مطبخ</button>
-        <button class="preset-btn" data-height="2.20">تكييف</button>
-      </div>
-      <div class="form-group">
-        <label>ماذا تريد داخل العلبة؟</label>
-        <select id="boxContent" multiple size="5">
-          <option value="light-switch">مفاتيح إنارة</option>
-          <option value="socket">مآخذ عادية</option>
-          <option value="socket-earth">مآخذ تأريض</option>
-          <option value="data">مآخذ بيانات</option>
-          <option value="phone">مآخذ تليفون</option>
-          <option value="tv">مآخذ TV</option>
-          <option value="ac">مخرج تكييف</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>الرمز داخل العلبة</label>
-        <select id="boxSymbol">
-          <option value="single">مفرد</option>
-          <option value="double">مزدوج</option>
-          <option value="triple">ثلاثي</option>
-          <option value="quad">رباعي</option>
-        </select>
-      </div>
-      <div class="action-row">
-        <button class="btn btn-primary"><i class="fas fa-check"></i> موافق</button>
-        <button class="btn"><i class="fas fa-times"></i> إلغاء</button>
-      </div>
-    </div>
-
-    <div class="step-content" id="step-breakers">
-      <h3><i class="fas fa-toggle-on"></i> القواطع</h3>
-      <div class="form-group">
-        <label>عدد القواطع</label>
+    <div class="step-panel" id="panel-final">
+      <div class="field">
+        <label>✏️ عدد القواطع</label>
         <input type="number" id="breakersCount" value="1" min="1" max="50">
       </div>
-      <div class="form-group">
-        <label>الأمبير</label>
-        <select id="breakerAmps">
-          <option value="10">10A</option>
-          <option value="16" selected>16A</option>
-          <option value="20">20A</option>
-          <option value="25">25A</option>
-          <option value="32">32A</option>
-          <option value="40">40A</option>
-          <option value="63">63A</option>
-        </select>
+      <div class="field">
+        <label>إجمالي العلب</label>
+        <input type="number" id="statBoxes" value="0" readonly>
       </div>
-      <div class="form-group">
-        <label>النوع</label>
-        <select id="breakerType">
-          <option value="MCB">MCB</option>
-          <option value="RCCB">RCCB</option>
-          <option value="RCBO">RCBO</option>
-        </select>
+      <div class="field">
+        <label>إجمالي الجدران</label>
+        <input type="number" id="statWalls" value="0" readonly>
       </div>
-      <div class="form-group">
-        <label>عدد الأقطاب</label>
-        <select id="breakerPoles">
-          <option value="1P">1P</option>
-          <option value="2P">2P</option>
-          <option value="3P">3P</option>
-        </select>
+      <div class="field">
+        <label>إجمالي التيوب (م)</label>
+        <input type="number" id="statConduit" value="0" readonly>
       </div>
     </div>
+  </div>
 
-    <div class="step-content" id="step-final">
-      <h3><i class="fas fa-check-circle"></i> المرحلة النهائية</h3>
-      <div class="summary-box">
-        <h4>ملخص المشروع</h4>
-        <ul>
-          <li>إجمالي التيوب: <span id="totalConduit">0</span> م</li>
-          <li>إجمالي الأسلاك: <span id="totalWires">0</span> م</li>
-          <li>عدد العلب: <span id="totalBoxes">0</span></li>
-          <li>عدد القواطع: <span id="totalBreakers">0</span></li>
-        </ul>
-      </div>
-      <button class="btn btn-primary full" id="btnReport"><i class="fas fa-file-alt"></i> إنشاء تقرير كامل</button>
-    </div>
-
+  <div class="nav-buttons">
+    <button class="btn" id="btnBack">← رجوع</button>
+    <button class="btn" id="btnPrev">السابقة</button>
+    <button class="btn" id="btnNext">التالية →</button>
+    <button class="btn" id="btnBackToPlan">← رجوع للمخطط</button>
   </div>
 </aside>
 
+<!-- منطقة الرسم -->
 <main class="canvas-area">
-  <div class="canvas-toolbar">
-    <button class="canvas-btn active" data-view="ceiling"><i class="fas fa-lightbulb"></i> السقف</button>
-    <button class="canvas-btn" data-view="3d"><i class="fas fa-cube"></i> 3D</button>
-    <button class="canvas-btn" data-view="dist"><i class="fas fa-project-diagram"></i> التوزيع</button>
-    <button class="canvas-btn" data-view="plan"><i class="fas fa-drafting-compass"></i> المخطط</button>
-    <button class="canvas-btn" data-view="floor1"><i class="fas fa-building"></i> ط1</button>
+  <div class="view-toolbar">
+    <button class="view-btn active" data-view="ceiling">💡 السقف</button>
+    <button class="view-btn" data-view="3d">🧊 3D</button>
+    <button class="view-btn" data-view="dist">⚡ التوزيع</button>
+    <button class="view-btn" data-view="plan">📑 المخطط</button>
+    <button class="view-btn" data-view="floor1">🏢 ط1</button>
     <div class="zoom-controls">
-      <button class="canvas-btn" id="btnZoomIn"><i class="fas fa-search-plus"></i></button>
-      <button class="canvas-btn" id="btnZoomOut"><i class="fas fa-search-minus"></i></button>
-      <button class="canvas-btn" id="btnFull"><i class="fas fa-expand"></i></button>
+      <button class="view-btn" id="btnZoomIn">🔍+</button>
+      <button class="view-btn" id="btnZoomOut">🔍-</button>
+      <button class="view-btn" id="btnFullscreen">⛶</button>
     </div>
   </div>
 
-  <div class="canvas-container" id="canvas">
-    <svg id="mainSvg" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+  <div class="tools-bar">
+    <button class="tool-btn active" data-tool="wall">🧱 جدار</button>
+    <button class="tool-btn" data-tool="box">📦 علبة</button>
+    <button class="tool-btn" data-tool="conduit">🔌 تيوب</button>
+    <button class="tool-btn" data-tool="wire">⚡ سلك</button>
+    <button class="tool-btn" data-tool="door">🚪 باب</button>
+    <button class="tool-btn" data-tool="window">🪟 نافذة</button>
+    <button class="tool-btn" data-tool="erase">🗑️ حذف</button>
+    <button class="tool-btn" data-tool="select">👆 تحديد</button>
+  </div>
+
+  <div class="canvas-container" id="canvasContainer">
+    <svg id="drawingSvg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(128,128,128,0.2)" stroke-width="1"/>
+          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(128,128,128,0.25)" stroke-width="1"/>
         </pattern>
       </defs>
       <rect width="100%" height="100%" fill="url(#grid)"/>
-      <text x="50%" y="50%" text-anchor="middle" fill="#666" font-size="18">ابدأ برسم المخطط هنا</text>
+      <g id="elementsGroup"></g>
+      <g id="tempGroup"></g>
     </svg>
   </div>
 
   <div class="status-bar">
-    <span><i class="fas fa-mouse-pointer"></i> جاهز</span>
-    <span><i class="fas fa-layer-group"></i> الطابق: 1</span>
-    <span id="zoomLevel"><i class="fas fa-search"></i> التكبير: 100%</span>
-    <span id="cursorPos"><i class="fas fa-crosshairs"></i> X: 0, Y: 0</span>
+    <span id="statusTool">🧱 جدار</span>
+    <span id="statusCoords">X: 0, Y: 0</span>
+    <span id="statusZoom">100%</span>
+    <span id="statusCount">0 عنصر</span>
   </div>
 </main>
 
-<div class="modal" id="boqModal">
+<!-- نافذة إعداد العلبة -->
+<div class="modal" id="boxModal">
   <div class="modal-content">
-    <div class="modal-header">
-      <h2><i class="fas fa-table"></i> جدول الكميات</h2>
-      <button class="close-modal" id="closeBoQ">&times;</button>
+    <h3>إعداد العلبة</h3>
+    <div class="field">
+      <label>الارتفاع عن الأرض (متر)</label>
+      <input type="number" id="boxHeight" value="1.20" step="0.05" min="0" max="3">
     </div>
-    <div class="modal-body">
-      <table class="boq-table">
-        <thead><tr><th>البند</th><th>الوصف</th><th>الكمية</th><th>الوحدة</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-        <tbody id="boqBody"></tbody>
-        <tfoot><tr><td colspan="5"><strong>الإجمالي الكلي</strong></td><td><strong id="grandTotal">0</strong> ر.س</td></tr></tfoot>
-      </table>
+    <div class="field">
+      <label>ماذا تريد داخل العلبة؟</label>
+      <select id="boxContent" multiple size="6">
+        <option value="light-switch">مفاتيح إنارة</option>
+        <option value="socket">مآخذ عادية</option>
+        <option value="socket-earth">مآخذ تأريض</option>
+        <option value="data">مآخذ بيانات</option>
+        <option value="phone">مآخذ تليفون</option>
+        <option value="tv">مآخذ TV</option>
+        <option value="ac">مخرج تكييف</option>
+      </select>
     </div>
-    <div class="modal-footer">
-      <button class="btn" id="printBoQ"><i class="fas fa-print"></i> طباعة</button>
+    <div class="field">
+      <label>الرمز داخل العلبة</label>
+      <select id="boxSymbol">
+        <option value="single">مفرد</option>
+        <option value="double">مزدوج</option>
+        <option value="triple">ثلاثي</option>
+        <option value="quad">رباعي</option>
+      </select>
+    </div>
+    <div class="modal-buttons">
+      <button class="btn btn-primary" id="btnBoxConfirm">✔ موافق</button>
+      <button class="btn" id="btnBoxCancel">إلغاء</button>
     </div>
   </div>
 </div>
 
-<!-- PWA: تسجيل Service Worker -->
 <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js')
-        .then((reg) => console.log('✅ تم تسجيل Service Worker:', reg.scope))
-        .catch((err) => console.log('❌ فشل التسجيل:', err));
-    });
-  }
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('✅ SW registered'))
+      .catch(e => console.log('❌ SW failed', e));
+  });
+}
 </script>
-
 <script src="app.js"></script>
 </body>
 </html>
