@@ -1,81 +1,23 @@
-// ============ Service Worker لمخطط القمة ============
-const CACHE_NAME = 'peak-plan-v1';
-const STATIC_ASSETS = [
-  './',
-  './index.html',
-  './style.css',
-  './app.js',
-  './manifest.json',
-  './icon-192.svg',
-  './icon-512.svg',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
-];
+const CACHE = 'peak-plan-v2';
+const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon-192.svg', './icon-512.svg'];
 
-// ============ التثبيت ============
-self.addEventListener('install', (event) => {
-  console.log('⚡ SW: جاري التثبيت...');
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('✅ SW: تم تخزين الملفات');
-        return cache.addAll(STATIC_ASSETS);
-      })
-      .then(() => self.skipWaiting())
-  );
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
-// ============ التنشيط ============
-self.addEventListener('activate', (event) => {
-  console.log('🔄 SW: جاري التنشيط...');
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
-      );
-    }).then(() => self.clients.claim())
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 
-// ============ اعتراض الطلبات (العمل بدون إنترنت) ============
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-
-  // تجاهل طلبات غير http
-  if (!url.protocol.startsWith('http')) return;
-
-  event.respondWith(
-    caches.match(event.request)
-      .then((cached) => {
-        if (cached) {
-          console.log('📦 من الكاش:', url.pathname);
-          return cached;
-        }
-
-        // محاولة جلب من الشبكة ثم تخزينها
-        return fetch(event.request)
-          .then((response) => {
-            if (response.status === 200) {
-              const responseClone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, responseClone);
-              });
-            }
-            return response;
-          })
-          .catch(() => {
-            // في حال عدم وجود اتصال
-            if (event.request.mode === 'navigate') {
-              return caches.match('./index.html');
-            }
-          });
-      })
+self.addEventListener('fetch', e => {
+  if (!e.request.url.startsWith('http')) return;
+  e.respondWith(
+    caches.match(e.request).then(cached => cached || fetch(e.request).then(r => {
+      if (r.status === 200) {
+        const clone = r.clone();
+        caches.open(CACHE).then(c => c.put(e.request, clone));
+      }
+      return r;
+    }).catch(() => caches.match('./index.html')))
   );
-});
-
-// ============ استقبال رسائل من التطبيق ============
-self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
 });
