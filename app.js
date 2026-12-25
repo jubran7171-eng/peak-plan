@@ -1,168 +1,484 @@
 class PeakPlanApp {
   constructor() {
+    this.svg = document.getElementById('drawingSvg');
+    this.elementsGroup = document.getElementById('elementsGroup');
+    this.tempGroup = document.getElementById('tempGroup');
+    this.canvasContainer = document.getElementById('canvasContainer');
+
+    this.currentTool = 'wall';
     this.currentStep = 'foundation';
-    this.currentTheme = localStorage.getItem('theme') || 'light';
-    this.zoomLevel = 100;
+    this.stepOrder = ['foundation', 'conduit', 'wires', 'whitening', 'final'];
+    this.isDrawing = false;
+    this.startPoint = null;
+    this.tempElement = null;
+    this.elements = [];
+    this.undoStack = [];
+    this.zoom = 100;
+    this.pendingBoxPosition = null;
+    this.selectedElement = null;
+    this.conduitStart = null;
+
     this.init();
   }
 
   init() {
-    this.applyTheme();
-    this.bindEvents();
-    this.calculateFillRatio();
-    this.updateSummary();
-    console.log('✅ تم تحميل مخطط القمة بنجاح');
+    this.bindTools();
+    this.bindCanvas();
+    this.bindSteps();
+    this.bindNavigation();
+    this.bindButtons();
+    this.bindBoxModal();
+    this.bindZoom();
+    this.loadProject();
+    this.updateStatus();
+    console.log('✅ مخطط القمة جاهز');
   }
 
-  applyTheme() {
-    document.documentElement.setAttribute('data-theme', this.currentTheme);
-    const icon = document.querySelector('#btnTheme i');
-    if (icon) icon.className = this.currentTheme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
-  }
-
-  toggleTheme() {
-    this.currentTheme = this.currentTheme === 'light' ? 'dark' : 'light';
-    localStorage.setItem('theme', this.currentTheme);
-    this.applyTheme();
-  }
-
-  switchStep(stepName) {
-    this.currentStep = stepName;
-    document.querySelectorAll('.step-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.step === stepName);
-    });
-    document.querySelectorAll('.step-content').forEach(content => {
-      content.classList.toggle('active', content.id === `step-${stepName}`);
+  // ============ أدوات الرسم ============
+  bindTools() {
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.currentTool = btn.dataset.tool;
+        this.svg.className.baseVal = 'tool-' + this.currentTool;
+        document.getElementById('statusTool').textContent = btn.textContent;
+        this.conduitStart = null;
+      });
     });
   }
 
-  calculateFillRatio() {
-    const conduitSize = parseFloat(document.getElementById('conduitSize').value);
-    const wiresCount = parseInt(document.getElementById('wiresInConduit').value);
-    const wireSizeVal = document.getElementById('wireSize').value;
-    const wireSize = wireSizeVal === 'auto' ? 2.5 : parseFloat(wireSizeVal);
+  // ============ أحداث الرسم ============
+  bindCanvas() {
+    this.svg.addEventListener('mousedown', e => this.startDrawing(e));
+    this.svg.addEventListener('mousemove', e => this.draw(e));
+    this.svg.addEventListener('mouseup', e => this.endDrawing(e));
+    this.svg.addEventListener('mouseleave', e => this.endDrawing(e));
 
-    const conduitArea = Math.PI * Math.pow(conduitSize / 2, 2);
-    const wireArea = Math.PI * Math.pow((wireSize * 0.8 + 1.2) / 2, 2);
-    const totalWiresArea = wiresCount * wireArea;
-    const fillRatio = (totalWiresArea / conduitArea) * 100;
+    this.svg.addEventListener('touchstart', e => { e.preventDefault(); this.startDrawing(e.touches[0]); }, { passive: false });
+    this.svg.addEventListener('touchmove', e => { e.preventDefault(); this.draw(e.touches[0]); }, { passive: false });
+    this.svg.addEventListener('touchend', e => { e.preventDefault(); this.endDrawing(this.lastTouch); }, { passive: false });
+    this.svg.addEventListener('touchcancel', () => this.cancelDrawing());
+  }
 
-    document.getElementById('fillRatio').textContent = fillRatio.toFixed(1) + '%';
-    const statusEl = document.getElementById('fillStatus');
-    statusEl.className = 'calc-status';
+  getPoint(e) {
+    const rect = this.svg.getBoundingClientRect();
+    const scale = this.zoom / 100;
+    return {
+      x: (e.clientX - rect.left) / scale,
+      y: (e.clientY - rect.top) / scale
+    };
+  }
 
-    if (fillRatio <= 40) {
-      statusEl.innerHTML = '<i class="fas fa-check-circle"></i> ضمن الحد المسموح (≤ 40%)';
-    } else if (fillRatio <= 60) {
-      statusEl.classList.add('warning');
-      statusEl.innerHTML = '<i class="fas fa-exclamation-triangle"></i> قريب من الحد الأقصى';
-    } else {
-      statusEl.classList.add('danger');
-      statusEl.innerHTML = '<i class="fas fa-times-circle"></i> تجاوز الحد - استخدم تيوب أكبر';
+  startDrawing(e) {
+    this.lastTouch = e;
+    const point = this.getPoint(e);
+
+    if (this.currentTool === 'box') {
+      this.pendingBoxPosition = point;
+      this.openBoxModal();
+      return;
+    }
+
+    if (this.currentTool === 'erase') {
+      this.handleErase(point);
+      return;
+    }
+
+    if (this.currentTool === 'select') {
+      this.handleSelect(point);
+      return;
+    }
+
+    if (this.currentTool === 'conduit') {
+      if (!this.conduitStart) {
+        this.conduitStart = point;
+        this.updateStatus('انقر على النقطة الثانية لإنهاء التيوب');
+        return;
+      } else {
+        this.addConduit(this.conduitStart, point);
+        this.conduitStart = null;
+        return;
+      }
+    }
+
+    this.isDrawing = true;
+    this.startPoint = point;
+    this.tempElement = this.createTempElement(point);
+    if (this.tempElement) this.tempGroup.appendChild(this.tempElement);
+  }
+
+  draw(e) {
+    this.lastTouch = e;
+    const point = this.getPoint(e);
+    document.getElementById('statusCoords').textContent = `X: ${Math.round(point.x)}, Y: ${Math.round(point.y)}`;
+
+    if (!this.isDrawing || !this.tempElement) return;
+    this.updateTempElement(point);
+  }
+
+  endDrawing(e) {
+    if (!this.isDrawing) return;
+    const point = this.getPoint(e);
+    this.isDrawing = false;
+
+    if (this.tempElement) {
+      this.tempElement.remove();
+      this.tempElement = null;
+    }
+
+    if (!this.startPoint) return;
+    const dx = Math.abs(point.x - this.startPoint.x);
+    const dy = Math.abs(point.y - this.startPoint.y);
+    if (dx < 5 && dy < 5) return;
+
+    switch (this.currentTool) {
+      case 'wall': this.addWall(this.startPoint, point); break;
+      case 'wire': this.addWire(this.startPoint, point); break;
+      case 'door': this.addDoor(this.startPoint, point); break;
+      case 'window': this.addWindow(this.startPoint, point); break;
+    }
+    this.startPoint = null;
+    this.updateStatus();
+  }
+
+  cancelDrawing() {
+    this.isDrawing = false;
+    this.startPoint = null;
+    if (this.tempElement) { this.tempElement.remove(); this.tempElement = null; }
+  }
+
+  createTempElement(p) {
+    const color = document.getElementById('wallColor').value;
+    const wireColor = document.getElementById('wireColor').value;
+    switch (this.currentTool) {
+      case 'wall': return this.svgLine(p.x, p.y, p.x, p.y, 'wall', color);
+      case 'wire': return this.svgLine(p.x, p.y, p.x, p.y, 'wire', wireColor);
+      case 'door': return this.svgLine(p.x, p.y, p.x, p.y, 'door');
+      case 'window': return this.svgLine(p.x, p.y, p.x, p.y, 'window');
+      case 'conduit': return this.svgLine(p.x, p.y, p.x, p.y, 'conduit');
+    }
+    return null;
+  }
+
+  updateTempElement(p) {
+    if (!this.tempElement) return;
+    this.tempElement.setAttribute('x2', p.x);
+    this.tempElement.setAttribute('y2', p.y);
+  }
+
+  // ============ إضافة عناصر ============
+  addWall(p1, p2) {
+    const color = document.getElementById('wallColor').value;
+    const el = this.svgLine(p1.x, p1.y, p2.x, p2.y, 'wall', color);
+    this.addElement({ type: 'wall', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color, node: el });
+  }
+
+  addWire(p1, p2) {
+    const color = document.getElementById('wireColor').value;
+    const size = document.getElementById('wireSize').value;
+    const el = this.svgLine(p1.x, p1.y, p2.x, p2.y, 'wire', color);
+    this.addElement({ type: 'wire', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color, size, node: el });
+  }
+
+  addConduit(p1, p2) {
+    const el = this.svgLine(p1.x, p1.y, p2.x, p2.y, 'conduit');
+    this.addElement({ type: 'conduit', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, node: el });
+  }
+
+  addDoor(p1, p2) {
+    const el = this.svgLine(p1.x, p1.y, p2.x, p2.y, 'door');
+    this.addElement({ type: 'door', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, node: el });
+  }
+
+  addWindow(p1, p2) {
+    const size = document.getElementById('windowSize').value;
+    const el = this.svgLine(p1.x, p1.y, p2.x, p2.y, 'window');
+    this.addElement({ type: 'window', x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, size, node: el });
+  }
+
+  addBox(p, data) {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const rect = this.svgRect(p.x - 12, p.y - 12, 24, 24, 'box-rect');
+    const text = this.svgText(p.x, p.y, this.getBoxSymbol(data.symbol), 'box-symbol');
+    g.appendChild(rect);
+    g.appendChild(text);
+    this.elementsGroup.appendChild(g);
+    this.addElement({ type: 'box', x: p.x, y: p.y, ...data, node: g });
+  }
+
+  getBoxSymbol(s) {
+    return { single: '○', double: '◎', triple: '◉', quad: '⊕' }[s] || '○';
+  }
+
+  addElement(data) {
+    this.elements.push(data);
+    this.undoStack.push(data);
+    this.elementsGroup.appendChild(data.node);
+    this.updateStatus();
+  }
+
+  // ============ حذف وتحديد ============
+  handleErase(p) {
+    const target = this.findElementAt(p);
+    if (target) {
+      target.node.remove();
+      this.elements = this.elements.filter(e => e !== target);
+      this.updateStatus('تم الحذف');
     }
   }
 
-  applyPresetHeight(height) {
-    document.getElementById('boxHeight').value = height;
+  handleSelect(p) {
+    const target = this.findElementAt(p);
+    if (this.selectedElement) this.selectedElement.node.classList.remove('selected');
+    if (target) {
+      this.selectedElement = target;
+      target.node.classList.add('selected');
+      this.updateStatus(`محدد: ${target.type}`);
+    }
   }
 
-  updateSummary() {
-    const data = JSON.parse(localStorage.getItem('peakPlanData') || '{}');
-    document.getElementById('totalConduit').textContent = data.totalConduit || 0;
-    document.getElementById('totalWires').textContent = data.totalWires || 0;
-    document.getElementById('totalBoxes').textContent = data.totalBoxes || 0;
-    document.getElementById('totalBreakers').textContent = document.getElementById('breakersCount').value;
-  }
-
-  generateBoQ() {
-    const items = [
-      { item:1, description:'تيوب PVC 20مم', quantity:150, unit:'متر', price:3.5 },
-      { item:2, description:'سلك 1.5مم² (إنارة)', quantity:300, unit:'متر', price:2.0 },
-      { item:3, description:'سلك 2.5مم² (مآخذ)', quantity:450, unit:'متر', price:3.5 },
-      { item:4, description:'علب كهربائية مفردة', quantity:25, unit:'قطعة', price:5.0 },
-      { item:5, description:'قواطع MCB 16A', quantity:12, unit:'قطعة', price:45.0 },
-      { item:6, description:'قواطع RCCB 40A', quantity:2, unit:'قطعة', price:250.0 },
-      { item:7, description:'لوحة توزيع 24 خط', quantity:1, unit:'لوحة', price:850.0 }
-    ];
-    const tbody = document.getElementById('boqBody');
-    tbody.innerHTML = '';
-    let grandTotal = 0;
-    items.forEach(i => {
-      const total = i.quantity * i.price;
-      grandTotal += total;
-      const row = document.createElement('tr');
-      row.innerHTML = `<td>${i.item}</td><td>${i.description}</td><td>${i.quantity}</td><td>${i.unit}</td><td>${i.price.toFixed(2)}</td><td>${total.toFixed(2)}</td>`;
-      tbody.appendChild(row);
+  findElementAt(p) {
+    return this.elements.find(el => {
+      if (el.type === 'box') {
+        return Math.abs(el.x - p.x) < 15 && Math.abs(el.y - p.y) < 15;
+      }
+      return this.distToLine(p, { x: el.x1, y: el.y1 }, { x: el.x2, y: el.y2 }) < 8;
     });
-    document.getElementById('grandTotal').textContent = grandTotal.toFixed(2);
-    document.getElementById('boqModal').classList.add('active');
   }
 
-  saveProjectData() {
-    const data = {
-      totalConduit: Math.floor(Math.random() * 200) + 50,
-      totalWires: Math.floor(Math.random() * 800) + 200,
-      totalBoxes: parseInt(document.getElementById('breakersCount').value) * 3,
-      step: this.currentStep
-    };
-    localStorage.setItem('peakPlanData', JSON.stringify(data));
-    this.updateSummary();
-    this.showNotification('تم حفظ المشروع بنجاح', 'success');
+  distToLine(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+    let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
 
-  showNotification(message, type = 'info') {
-    const n = document.createElement('div');
-    n.style.cssText = `position:fixed; top:80px; left:20px; background:var(--surface-color); color:var(--text-color); padding:12px 20px; border-radius:8px; box-shadow:0 10px 15px rgba(0,0,0,0.1); border-right:4px solid ${type==='success'?'#10b981':'#2563eb'}; z-index:2000; transition:all 0.3s;`;
-    n.innerHTML = `<i class="fas fa-${type==='success'?'check-circle':'info-circle'}"></i> ${message}`;
-    document.body.appendChild(n);
-    setTimeout(() => { n.style.opacity='0'; setTimeout(()=>n.remove(),300); }, 3000);
+  // ============ أدوات SVG ============
+  svgLine(x1, y1, x2, y2, cls, color) {
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+    l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    l.setAttribute('class', cls);
+    if (color) l.style.stroke = color;
+    return l;
+  }
+  svgRect(x, y, w, h, cls) {
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('x', x); r.setAttribute('y', y);
+    r.setAttribute('width', w); r.setAttribute('height', h);
+    r.setAttribute('rx', 3);
+    r.setAttribute('class', cls);
+    return r;
+  }
+  svgText(x, y, t, cls) {
+    const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    txt.setAttribute('x', x); txt.setAttribute('y', y);
+    txt.setAttribute('class', cls);
+    txt.textContent = t;
+    return txt;
   }
 
-  bindEvents() {
-    document.getElementById('btnTheme').addEventListener('click', () => this.toggleTheme());
-    document.querySelectorAll('.step-btn').forEach(btn => {
-      btn.addEventListener('click', () => this.switchStep(btn.dataset.step));
+  // ============ نافذة العلبة ============
+  bindBoxModal() {
+    document.getElementById('btnBoxConfirm').addEventListener('click', () => {
+      if (!this.pendingBoxPosition) return;
+      const data = {
+        height: document.getElementById('boxHeight').value,
+        contents: Array.from(document.getElementById('boxContent').selectedOptions).map(o => o.value),
+        symbol: document.getElementById('boxSymbol').value
+      };
+      this.addBox(this.pendingBoxPosition, data);
+      this.pendingBoxPosition = null;
+      document.getElementById('boxModal').classList.remove('active');
     });
-    ['conduitSize','wiresInConduit','wireSize'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.addEventListener('change', () => this.calculateFillRatio());
+    document.getElementById('btnBoxCancel').addEventListener('click', () => {
+      this.pendingBoxPosition = null;
+      document.getElementById('boxModal').classList.remove('active');
     });
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => this.applyPresetHeight(btn.dataset.height));
+  }
+
+  openBoxModal() {
+    document.getElementById('boxModal').classList.add('active');
+  }
+
+  // ============ الخطوات ============
+  bindSteps() {
+    document.querySelectorAll('.step-tab').forEach(tab => {
+      tab.addEventListener('click', () => this.switchStep(tab.dataset.step));
     });
+  }
+
+  switchStep(step) {
+    this.currentStep = step;
+    document.querySelectorAll('.step-tab').forEach(t => t.classList.toggle('active', t.dataset.step === step));
+    document.querySelectorAll('.step-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + step));
+  }
+
+  bindNavigation() {
+    document.getElementById('btnPrev').addEventListener('click', () => {
+      const i = this.stepOrder.indexOf(this.currentStep);
+      if (i > 0) this.switchStep(this.stepOrder[i - 1]);
+    });
+    document.getElementById('btnNext').addEventListener('click', () => {
+      const i = this.stepOrder.indexOf(this.currentStep);
+      if (i < this.stepOrder.length - 1) this.switchStep(this.stepOrder[i + 1]);
+    });
+    document.getElementById('btnBack').addEventListener('click', () => {
+      const i = this.stepOrder.indexOf(this.currentStep);
+      if (i > 0) this.switchStep(this.stepOrder[i - 1]);
+    });
+    document.getElementById('btnBackToPlan').addEventListener('click', () => {
+      this.switchStep('foundation');
+      document.body.classList.remove('sidebar-open');
+    });
+    document.getElementById('btnTogglePanel').addEventListener('click', () => {
+      document.body.classList.toggle('sidebar-open');
+      document.body.classList.toggle('panel-collapsed');
+    });
+  }
+
+  // ============ الأزرار العلوية ============
+  bindButtons() {
     document.getElementById('btnNew').addEventListener('click', () => {
-      if (confirm('هل تريد مشروع جديد؟')) { localStorage.removeItem('peakPlanData'); location.reload(); }
+      if (confirm('مشروع جديد؟ سيتم حذف المخطط الحالي.')) {
+        this.elements.forEach(e => e.node.remove());
+        this.elements = [];
+        this.undoStack = [];
+        localStorage.removeItem('peakPlanElements');
+        this.updateStatus('مشروع جديد');
+      }
     });
-    document.getElementById('btnSave').addEventListener('click', () => this.saveProjectData());
-    document.getElementById('btnBoQ').addEventListener('click', () => this.generateBoQ());
-    document.getElementById('closeBoQ').addEventListener('click', () => {
-      document.getElementById('boqModal').classList.remove('active');
+    document.getElementById('btnSave').addEventListener('click', () => this.saveProject());
+    document.getElementById('btnOpen').addEventListener('click', () => this.loadProject());
+    document.getElementById('btnUndo').addEventListener('click', () => this.undo());
+    document.getElementById('btnPDF').addEventListener('click', () => this.exportPDF());
+    document.getElementById('btnFinishWall').addEventListener('click', () => {
+      this.updateStatus('تم إنهاء الجدار');
+      this.switchStep('conduit');
     });
-    document.getElementById('btnZoomIn').addEventListener('click', () => {
-      this.zoomLevel = Math.min(this.zoomLevel + 10, 200);
-      document.getElementById('zoomLevel').innerHTML = `<i class="fas fa-search"></i> التكبير: ${this.zoomLevel}%`;
+    document.getElementById('btnUpdateConduit').addEventListener('click', () => {
+      const rot = document.getElementById('rotation').value;
+      const tilt = document.getElementById('tilt').value;
+      this.elementsGroup.style.transform = `rotate(${rot}deg)`;
+      this.updateStatus(`تحديث: تدوير ${rot}°، ميل ${tilt}°`);
     });
-    document.getElementById('btnZoomOut').addEventListener('click', () => {
-      this.zoomLevel = Math.max(this.zoomLevel - 10, 50);
-      document.getElementById('zoomLevel').innerHTML = `<i class="fas fa-search"></i> التكبير: ${this.zoomLevel}%`;
+    document.getElementById('btnUpdateWires').addEventListener('click', () => {
+      const color = document.getElementById('wireColor').value;
+      this.elements.filter(e => e.type === 'wire').forEach(e => e.node.style.stroke = color);
+      this.updateStatus('تم تحديث الأسلاك');
     });
-    document.querySelectorAll('.canvas-btn[data-view]').forEach(btn => {
+    document.getElementById('rotation').addEventListener('input', e => {
+      document.getElementById('rotVal').textContent = e.target.value + '°';
+    });
+    document.getElementById('tilt').addEventListener('input', e => {
+      document.getElementById('tiltVal').textContent = e.target.value + '°';
+    });
+    document.querySelectorAll('.view-btn[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.canvas-btn[data-view]').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.view-btn[data-view]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
+        this.updateStatus('عرض: ' + btn.textContent);
       });
     });
-    const canvas = document.getElementById('canvas');
-    canvas.addEventListener('mousemove', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = Math.round(e.clientX - rect.left);
-      const y = Math.round(e.clientY - rect.top);
-      document.getElementById('cursorPos').innerHTML = `<i class="fas fa-crosshairs"></i> X: ${x}, Y: ${y}`;
+  }
+
+  undo() {
+    const last = this.undoStack.pop();
+    if (last) {
+      last.node.remove();
+      this.elements = this.elements.filter(e => e !== last);
+      this.updateStatus('تراجع');
+    }
+  }
+
+  // ============ التكبير ============
+  bindZoom() {
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      this.zoom = Math.min(this.zoom + 10, 200);
+      this.applyZoom();
     });
-    document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey && e.key === 's') { e.preventDefault(); this.saveProjectData(); }
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      this.zoom = Math.max(this.zoom - 10, 50);
+      this.applyZoom();
     });
+    document.getElementById('btnFullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) this.canvasContainer.requestFullscreen();
+      else document.exitFullscreen();
+    });
+  }
+
+  applyZoom() {
+    this.elementsGroup.style.transform = `scale(${this.zoom / 100})`;
+    this.elementsGroup.style.transformOrigin = 'center';
+    document.getElementById('statusZoom').textContent = this.zoom + '%';
+  }
+
+  // ============ الحفظ والتحميل ============
+  saveProject() {
+    const data = this.elements.map(e => {
+      const { node, ...rest } = e;
+      return rest;
+    });
+    localStorage.setItem('peakPlanElements', JSON.stringify(data));
+    this.updateStatus('💾 تم الحفظ');
+  }
+
+  loadProject() {
+    const saved = localStorage.getItem('peakPlanElements');
+    if (!saved) return;
+    this.elements.forEach(e => e.node.remove());
+    this.elements = [];
+    const data = JSON.parse(saved);
+    data.forEach(item => {
+      let node;
+      if (item.type === 'box') {
+        node = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        node.appendChild(this.svgRect(item.x - 12, item.y - 12, 24, 24, 'box-rect'));
+        node.appendChild(this.svgText(item.x, item.y, this.getBoxSymbol(item.symbol), 'box-symbol'));
+      } else {
+        const cls = item.type === 'wall' ? 'wall' : item.type === 'wire' ? 'wire' : item.type === 'conduit' ? 'conduit' : item.type === 'door' ? 'door' : 'window';
+        node = this.svgLine(item.x1, item.y1, item.x2, item.y2, cls, item.color);
+      }
+      this.elements.push({ ...item, node });
+      this.elementsGroup.appendChild(node);
+    });
+    this.updateStatus('📂 تم التحميل');
+  }
+
+  exportPDF() {
+    const svgData = new XMLSerializer().serializeToString(this.svg);
+    const blob = new Blob([svgData], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'peak-plan.svg';
+    a.click();
+    this.updateStatus('📤 تم التصدير');
+  }
+
+  updateStatus(msg) {
+    if (msg) {
+      document.getElementById('statusTool').textContent = msg;
+      setTimeout(() => {
+        const btn = document.querySelector('.tool-btn.active');
+        if (btn) document.getElementById('statusTool').textContent = btn.textContent;
+      }, 2000);
+    }
+    const walls = this.elements.filter(e => e.type === 'wall').length;
+    const boxes = this.elements.filter(e => e.type === 'box').length;
+    const conduits = this.elements.filter(e => e.type === 'conduit');
+    const totalLen = conduits.reduce((s, c) => s + Math.hypot(c.x2 - c.x1, c.y2 - c.y1) / 20, 0);
+
+    document.getElementById('statWalls').value = walls;
+    document.getElementById('statBoxes').value = boxes;
+    document.getElementById('statConduit').value = totalLen.toFixed(1);
+    document.getElementById('statusCount').textContent = `${this.elements.length} عنصر`;
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => { window.app = new PeakPlanApp(); });
+document.addEventListener('DOMContentLoaded', () => {
+  window.app = new PeakPlanApp();
+});
